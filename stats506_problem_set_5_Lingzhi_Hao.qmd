@@ -1,0 +1,471 @@
+---
+title: "STATS 506 Problem Set 5"
+author: "Lingzhi Hao"
+format:
+  html: 
+    code-fold: true
+    embed-resources: true
+  pdf: default
+---
+
+## **GitHub Repository:** <https://github.com/Lingzhi-Hao/STATS-506-Problem-Set-05>
+
+**Problem 1 - OOP Programming**
+
+\(a\)
+
+```{r}
+setClass("waldCI", 
+         slots = c(lb = "numeric",
+                   ub = "numeric",
+                   mean = "numeric",
+                   sterr = "numeric",
+                   level = "numeric"
+           ))
+
+
+#' Function to compute the z-score for a two-sided confidence level
+#'
+#' @param level Confidence level in (0,1)
+#' @return A numeric z-value.
+z_score <- function(level){
+  return (stats::qnorm(1-(1-level)/2))
+}
+
+
+#' Function to compute lower bound of a confidence interval
+#'
+#' @param mean Mean estimate
+#' @param sterr Standard error (non-negative)
+#' @param level Confidence level in (0,1)
+#' @return Numeric lower bound 
+lb_value <- function(mean, sterr, level){
+  z <- z_score(level)
+  mean - z * sterr
+}
+
+
+#' Function to compute upper bound of a confidence interval
+#'
+#' @param mean Mean estimate
+#' @param sterr Standard error (non-negative)
+#' @param level Confidence level in (0,1)
+#' @return Numeric upper bound 
+ub_value <- function(mean, sterr, level){
+  z <- z_score(level)
+  mean + z * sterr
+}
+
+
+# Validator
+setValidity("waldCI", function(object){
+  if (!(is.numeric(object@lb)) || !(is.numeric(object@ub)) ||
+      !(is.numeric(object@mean)) || !(is.numeric(object@sterr)) ||
+      !(is.numeric(object@level))) {
+      return("All slots must be numbers.")
+  }
+  
+  if (length(object@lb) != 1 || length(object@ub) != 1 ||
+      length(object@mean) != 1 || length(object@sterr) != 1 ||
+      length(object@level) != 1) {
+      return("All slots must be vectors of length 1.")
+  }
+  
+  if (!is.finite(object@lb) || !is.finite(object@ub)) {
+    return("Bounds must be finite.")
+  }
+  
+  if (object@lb > object@ub) {
+    return("Lower bound (lb) must be less than or equal to upper bound (ub).")
+  }
+  
+  if (object@sterr < 0) {
+    return("Standard error (sterr) must be non-negative.")
+  }
+  
+  if (object@level <= 0 || object@level >= 1) {
+    return("Confidence level (level) must be strictly between 0 and 1.")
+  }
+  
+  TRUE
+})
+
+
+#' Function to construct a waldCI object
+#'
+#' @param lb Lower confidence bound (optional)
+#' @param ub Upper confidence bound (optional)
+#' @param mean Mean estimate (optional)
+#' @param sterr Standard error (optional)
+#' @param level Confidence level in (0,1)
+#'
+#' @return An object of class waldCI
+construct_waldCI <- function(lb = NULL, ub = NULL, mean = NULL, sterr = NULL, level = 0.95){
+  if (!is.null(mean) && !is.null(sterr)) {
+    lb <- lb_value(mean, sterr, level)
+    ub <- ub_value(mean, sterr, level)
+    
+  } else if (!is.null(lb) && !is.null(ub)) {
+    mean  <- (lb + ub) / 2
+    z     <- z_score(level)
+    sterr <- (ub - mean) / z   
+    
+  } else {
+    stop("Provide either (mean, sterr) or (lb, ub).")
+  }
+  
+  obj <- new("waldCI",
+             lb = lb, ub = ub,
+             mean = mean, sterr = sterr,
+             level = level)
+  validObject(obj)
+  obj
+}
+
+
+setGeneric("lb",    function(object) standardGeneric("lb"))
+setGeneric("ub",    function(object) standardGeneric("ub"))
+setGeneric("level", function(object) standardGeneric("level"))
+setGeneric("mean",  function(object) standardGeneric("mean"))
+setGeneric("sterr", function(object) standardGeneric("sterr"))
+
+
+setMethod("lb",    "waldCI", function(object) object@lb)
+setMethod("ub",    "waldCI", function(object) object@ub)
+setMethod("mean",  "waldCI", function(object) object@mean)
+setMethod("sterr", "waldCI", function(object) object@sterr)
+setMethod("level", "waldCI", function(object) object@level)
+
+
+# lb setter
+setGeneric("lb<-", function(object, value) standardGeneric("lb<-"))
+setReplaceMethod("lb", "waldCI", function(object, value) {
+    object@lb <- value
+    validObject(object) # Validate the resulting object
+    return(object)
+})
+
+
+# ub setter
+setGeneric("ub<-", function(object, value) standardGeneric("ub<-"))
+setReplaceMethod("ub", "waldCI", function(object, value) {
+    object@ub <- value
+    validObject(object)
+    return(object)
+})
+
+
+# mean setter
+setGeneric("mean<-", function(object, value) standardGeneric("mean<-"))
+setReplaceMethod("mean", "waldCI", function(object, value) {
+    object@mean <- value
+    validObject(object)
+    return(object)
+})
+
+
+# sterr setter
+setGeneric("sterr<-", function(object, value) standardGeneric("sterr<-"))
+setReplaceMethod("sterr", "waldCI", function(object, value) {
+    object@sterr <- value
+    validObject(object)
+    return(object)
+})
+
+
+# level setter
+setGeneric("level<-", function(object, value) standardGeneric("level<-"))
+setReplaceMethod("level", "waldCI", function(object, value) {
+    object@level <- value
+    validObject(object)
+    return(object)
+})
+
+
+# show method
+setMethod("show", "waldCI", function(object) {
+    cat(sprintf("Wald-style Normal Approximation Confidence Interval\n"))
+    cat(sprintf(" Level: %0.1f%%\n", object@level * 100))
+    cat(sprintf(" Mean Estimate (mu): %f\n", object@mean))
+    cat(sprintf(" Standard Error (SE): %f\n", object@sterr))
+    cat(sprintf(" Interval: (%f, %f)\n", object@lb, object@ub))
+})
+
+
+# contains method
+setGeneric("contains", function(object, value) standardGeneric("contains"))
+setMethod("contains", "waldCI", function(object, value) {
+    return(value >= object@lb & value <= object@ub)
+})
+
+
+
+# overlap method
+setGeneric("overlap", function(object1, object2) standardGeneric("overlap"))
+setMethod("overlap", signature(object1 = "waldCI", object2 = "waldCI"), function(object1, object2) {
+    return(object1@lb <= object2@ub && object2@lb <= object1@ub)
+})
+
+
+# as.numeric method
+setMethod("as.numeric", "waldCI", function(x) {
+  c(x@lb, x@ub)
+})
+
+
+# transformCI method
+setGeneric("transformCI", function(object, f) standardGeneric("transformCI"))
+setMethod("transformCI", 
+          signature(object = "waldCI", f = "function"),
+          function(object, f) {
+            warning("Only monotonic functions make sense.")
+            
+            t_lb <- f(object@lb)
+            t_ub <- f(object@ub)
+            
+            new_lb <- min(t_lb, t_ub)
+            new_ub <- max(t_lb, t_ub)
+            
+            new_level <- object@level
+            new_mean  <- (new_lb + new_ub) / 2
+            z <- z_score(new_level)
+            new_sterr <- (new_ub - new_mean) / z
+            
+            construct_waldCI(lb = new_lb, ub = new_ub,
+                             mean = new_mean, sterr = new_sterr,
+                             level = new_level)
+          })
+
+```
+
+\(b\)
+
+```{r}
+ci1 <- construct_waldCI(lb = 17.2, ub = 24.7, level = 0.95)
+ci2 <- construct_waldCI(mean = 13, sterr = 2.5, level = 0.99)
+ci3 <- construct_waldCI(lb = 27.43, ub = 39.22, level = 0.75)
+```
+
+```{r}
+ci1
+ci2
+ci3
+as.numeric(ci1)
+as.numeric(ci2)
+as.numeric(ci3)
+lb(ci2)
+ub(ci2)
+mean(ci1)
+sterr(ci3)
+level(ci2)
+lb(ci2) <- 10.5
+mean(ci3) <- 34
+level(ci3) <- .8
+contains(ci1, 17)
+contains(ci3, 44)
+overlap(ci1, ci2)
+eci1 <- transformCI(ci1, sqrt)
+eci1
+mean(transformCI(ci2, log))
+```
+
+\(c\)
+
+Negative standard error
+
+```{r}
+# Negative standard error
+try(
+  new("waldCI",
+      lb = 0, ub = 1,
+      mean = 0.5, sterr = -1, level = 0.95)
+)
+```
+
+lb \> ub
+
+```{r}
+# lb > ub
+try(
+  new("waldCI",
+      lb = 2, ub = 1,
+      mean = 0.5, sterr = 1, level = 0.95)
+)
+```
+
+Infinite bounds
+
+```{r}
+# Infinite bounds
+try(
+  new("waldCI", 
+      lb = -Inf, ub = 1, 
+      mean = 0, sterr = 1, level = 0.95)
+)
+
+```
+
+```{r}
+# Infinite bounds
+try(
+  new("waldCI", 
+      lb = 0, ub = Inf, 
+      mean = 0, sterr = 1, level = 0.95)
+)
+```
+
+Invalid use of setters
+
+```{r}
+# Invalid use of setters
+ci4 <- construct_waldCI(mean = 0, sterr = 1, level = 0.95)
+
+# setter sterr < 0
+try(sterr(ci4) <- -0.1 )
+```
+
+```{r}
+# Invalid use of setters
+ci5 <- construct_waldCI(lb = 0, ub = 1, level = 0.95)
+
+# setter lb > ub
+try(lb(ci5) <- 5)
+```
+
+**Problem 3 - plotly**
+
+```{r}
+library(dplyr)
+library(lubridate)
+library(plotly)
+library(readr)
+
+covid <- read.csv("https://raw.githubusercontent.com/nytimes/covid-19-data/refs/heads/master/rolling-averages/us-states.csv")
+
+covid <- covid %>%
+  mutate(date = ymd(date)) %>%
+  rename(Date = date, State = state)
+```
+
+\(a\) There were 4 major spike and 4 minor spikes.
+
+```{r}
+plot_ly(covid, x = ~Date, y = ~cases_avg, type = "scatter", mode = "lines") %>%
+  layout(yaxis = list(title = "Daily Cases (7-day avg)"),
+         xaxis = list(title = "Date"),
+         title = "US COVID Daily Cases (7-day avg)")
+
+
+```
+
+\(b\) The main differences in the trajectories over time of the highest-rate state (Rhode Island) and lowest-rate state (Maine) are the volatility and intensity.
+
+The highest-rate state (Rhode Island): It had sharp and extreme surges, especially a massive spike in 2021-2022 winter, and generally higher and volatile case levels through the pandemic.
+
+The lowest-rate state (Maine): It had smaller and smoother waves with much lower peaks and a more gradual pattern over time.
+
+```{r}
+covid_state <- covid %>%
+  group_by(State) %>%
+  summarize(total = sum(cases_avg_per_100k, na.rm = TRUE), .groups = "drop") %>%
+  arrange(total)
+
+low_state <- covid_state$State[1]
+high_state <- covid_state$State[nrow(covid_state)]
+
+covid_state$low_high <- covid_state$State %in% c(low_state, high_state)
+
+plot_ly(covid_state,
+        x = ~total, y = ~State,
+        type = "scatter", mode = "markers",
+        color = ~low_high,
+        colors = c("FALSE" = "darkred", "TRUE" = "darkgreen")) %>%
+  add_trace(text = ~State, mode = "text", showlegend = FALSE) %>%
+  layout(xaxis = list(title = "Total COVID cases per 100k (01/2020 to 03/2023)"),
+         yaxis = list(title = "", showticklabels = FALSE))
+```
+
+```{r}
+sel_states <- c("Maine", "Rhode Island")
+dat_me_ri <- covid %>% filter(State %in% sel_states)
+
+plot_ly(dat_me_ri, x = ~Date, y = ~cases_avg_per_100k,
+        color = ~State, colors = "Set1",
+        type = "scatter", mode = "lines") %>% 
+  layout(yaxis = list(title = "COVID cases per 100k"),
+         xaxis = list(title = "Date"),
+         title = "Maine vs Rhode Island")
+
+```
+
+\(c\) I set the threshold = 10, which means first five states reaching10 new cases per 100k population are the first five states to experience COVID in a substantial way. The first five states are New York, New Jersey, Massachusetts, Connecticut, and Louisiana.
+
+```{r}
+threshold <- 10
+
+first5 <- covid %>%
+  filter(cases_avg_per_100k >= threshold) %>%
+  group_by(State) %>%
+  summarise(first_date = min(Date), .groups = "drop") %>%
+  arrange(first_date) %>%
+  slice_head(n = 5)
+
+first5_states <- first5$State
+first5_dates  <- first5$first_date
+
+
+start_date <- min(first5_dates) - 14
+end_date   <- max(first5_dates) + 90
+
+in_win <- covid %>%
+  filter(Date >= start_date, Date <= end_date)
+
+
+cols <- c("red","orange","blue","green","purple")
+names(cols) <- first5_states
+
+
+p <- plot_ly(type = "scatter", mode = "lines")
+for (st in sort(unique(in_win$State))) {
+  dat <- in_win %>% filter(State == st)
+  p <- add_trace(
+    p, data = dat,
+    x = ~Date, y = ~cases_avg_per_100k,
+    name = st,
+    line = list(width = 1, color = "lightgrey"),
+    showlegend = FALSE
+    )
+}
+
+
+for (i in seq_along(first5_states)) {
+  st <- first5_states[i]
+  dat <- in_win %>% filter(State == st)
+  p <- add_trace(
+    p, data = dat,
+    x = ~Date, y = ~cases_avg_per_100k,
+    name = st,
+    line = list(width = 2.8, color = cols[st]),
+    showlegend = TRUE
+    )
+}
+
+
+vlines <- lapply(seq_along(first5_states), function(i) {
+  list(
+    type = "line",
+    x0 = first5_dates[i], x1 = first5_dates[i],
+    y0 = 0, y1 = 1, yref = "paper",
+    line = list(color = cols[first5_states[i]], dash = "dot", width = 1.5)
+  )
+})
+
+layout(
+  p,
+  title = "Earliest COVID-19 Outbreaks",
+  xaxis = list(title = "Date", range = c(start_date, end_date)),
+  yaxis = list(title = "7-day Average Cases per 100k"),
+  shapes = vlines
+)
+
+```
